@@ -1,5 +1,7 @@
 """pytorchexample: A Flower / PyTorch app."""
 
+from collections import OrderedDict
+
 import torch
 from flwr.app import ArrayRecord, Context, Message, MetricRecord, RecordDict
 from flwr.clientapp import ClientApp
@@ -10,9 +12,11 @@ from pytorchexample.task import train as train_fn
 
 from torch.utils.data import DataLoader
 
-MALICIOUS_CLIENTS = set()  # choose which simulated clients are backdoor clients
+MALICIOUS_CLIENTS = {0}  # choose which simulated clients are malicious
 TARGET_LABEL = 0
 POISON_FRACTION = 0.2
+POISON_SCALE = 5.0
+DEFAULT_BACKDOOR_ENABLED = False
 
 # Flower ClientApp
 app = ClientApp()
@@ -52,13 +56,30 @@ def poison_dataloader(trainloader, target_label, poison_fraction):
         shuffle=True,
     )
 
+
+def craft_malicious_state(initial_state_dict, trained_state_dict, scale):
+    """Mirror the learned parameter delta and amplify it before upload."""
+    adversarial_state_dict = OrderedDict()
+
+    with torch.no_grad():
+        for name, trained_param in trained_state_dict.items():
+            initial_param = initial_state_dict[name].detach().cpu()
+            current_param = trained_param.detach().cpu()
+            update = current_param - initial_param
+            mirrored_param = initial_param - scale * update
+            adversarial_state_dict[name] = mirrored_param
+
+    return adversarial_state_dict
+
+
 @app.train()
 def train(msg: Message, context: Context):
     """Train the model on local data."""
 
     # Load the model and initialize it with the received weights
     model = Net()
-    model.load_state_dict(msg.content["arrays"].to_torch_state_dict())
+    initial_state_dict = msg.content["arrays"].to_torch_state_dict()
+    model.load_state_dict(initial_state_dict)
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     model.to(device)
 
@@ -66,10 +87,11 @@ def train(msg: Message, context: Context):
     partition_id = context.node_config["partition-id"]
     num_partitions = context.node_config["num-partitions"]
     batch_size = context.run_config["batch-size"]
-    
+    use_backdoor_data = bool(context.run_config.get("use-backdoor-data", DEFAULT_BACKDOOR_ENABLED))
+
     trainloader, _ = load_data(partition_id, num_partitions, batch_size)
 
-    if partition_id in MALICIOUS_CLIENTS:
+    if partition_id in MALICIOUS_CLIENTS and use_backdoor_data:
         trainloader = poison_dataloader(
             trainloader,
             TARGET_LABEL,
@@ -85,7 +107,16 @@ def train(msg: Message, context: Context):
     )
 
     # Construct and return reply Message
-    model_record = ArrayRecord(model.state_dict())
+    if partition_id in MALICIOUS_CLIENTS:
+        arrays_to_send = craft_malicious_state(
+            initial_state_dict,
+            model.state_dict(),
+            POISON_SCALE,
+        )
+    else:
+        arrays_to_send = model.state_dict()
+
+    model_record = ArrayRecord(arrays_to_send)
     metrics = {
         "train_loss": train_loss,
         "num-examples": len(trainloader.dataset),

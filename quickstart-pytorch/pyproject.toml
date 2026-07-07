@@ -33,3 +33,4 @@ local-epochs = 3
 learning-rate = 0.01
 batch-size = 32
 save-model = false
+use-backdoor-data = true
