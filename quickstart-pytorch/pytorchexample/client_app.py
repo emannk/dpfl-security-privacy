@@ -4,25 +4,17 @@ import torch
 from flwr.app import ArrayRecord, Context, Message, MetricRecord, RecordDict
 from flwr.clientapp import ClientApp
 
-from pytorchexample.task import Net, load_data
+from pytorchexample.task import Net, load_data, add_backdoor_trigger, TARGET_LABEL
 from pytorchexample.task import test as test_fn
 from pytorchexample.task import train as train_fn
 
 from torch.utils.data import DataLoader
 
-MALICIOUS_CLIENTS = set()  # choose which simulated clients are backdoor clients
-TARGET_LABEL = 0
-POISON_FRACTION = 0.2
+MALICIOUS_CLIENTS = {0,1,2}  # choose which simulated clients are backdoor clients
+POISON_FRACTION = 0.5
 
 # Flower ClientApp
 app = ClientApp()
-
-def add_backdoor_trigger(images):
-    """Toy trigger: white 3x3 square in bottom-right corner."""
-    images = images.clone()
-    images[:, :, -3:, -3:] = 1.0
-    return images
-
 
 def poison_dataloader(trainloader, target_label, poison_fraction):
     poisoned_data = []

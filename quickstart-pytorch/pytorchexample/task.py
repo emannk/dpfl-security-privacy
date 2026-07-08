@@ -107,3 +107,37 @@ def test(net, testloader, device):
     accuracy = correct / len(testloader.dataset)
     loss = loss / len(testloader)
     return loss, accuracy
+
+TARGET_LABEL = 0
+def add_backdoor_trigger(images):
+    images = images.clone()
+    images[:, :, -3:, -3:] = 1.0
+    return images
+
+
+def test_backdoor(model, dataloader, target_label, device):
+    model.eval()
+    success = 0
+    total = 0
+
+    with torch.no_grad():
+        for batch in dataloader:
+            images = batch["img"]
+            labels = batch["label"]
+
+            # Only evaluate images whose true label is NOT the target label
+            mask = labels != target_label
+
+            if mask.sum().item() == 0:
+                continue
+
+            images = images[mask]
+            images = add_backdoor_trigger(images).to(device)
+
+            outputs = model(images)
+            preds = outputs.argmax(dim=1)
+
+            success += (preds == target_label).sum().item()
+            total += images.size(0)
+
+    return success / total if total > 0 else 0.0

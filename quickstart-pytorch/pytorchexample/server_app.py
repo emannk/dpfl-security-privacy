@@ -5,35 +5,12 @@ from flwr.app import ArrayRecord, ConfigRecord, Context, MetricRecord
 from flwr.serverapp import Grid, ServerApp
 from flwr.serverapp.strategy import FedAvg
 
-from pytorchexample.task import Net, load_centralized_dataset, test
+from pytorchexample.task import Net, load_centralized_dataset, test, test_backdoor, TARGET_LABEL
 
 # Create ServerApp
 app = ServerApp()
 
-TARGET_LABEL = 0
-def add_backdoor_trigger(images):
-    images = images.clone()
-    images[:, :, -3:, -3:] = 1.0
-    return images
 
-
-def test_backdoor(model, dataloader, target_label, device):
-    model.eval()
-    success = 0
-    total = 0
-
-    with torch.no_grad():
-        for batch in dataloader:
-            images = batch["img"]
-            images = add_backdoor_trigger(images).to(device)
-
-            outputs = model(images)
-            preds = outputs.argmax(dim=1)
-
-            success += (preds == target_label).sum().item()
-            total += images.size(0)
-
-    return success / total
 
 @app.main()
 def main(grid: Grid, context: Context) -> None:
