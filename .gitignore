@@ -1,1 +1,4 @@
 RING-191A-flower/data/sentiment-140/training.1600000.processed.noemoticon.csv
+RING-191A-flower/data/sentiment-140/*.csv
+RING-191A-flower/data/sentiment-140/*.np
+RING-191A-flower/data/sentiment-140/greek-director-backdoor/*.np
