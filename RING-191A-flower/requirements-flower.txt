@@ -1,0 +1,8 @@
+flwr[simulation]>=1.8.0
+torch
+torchvision
+numpy
+scipy
+scikit-learn
+matplotlib
+opacus
